@@ -25,6 +25,29 @@ def fmt(v):
     return ("%.2f" % v).rstrip("0").rstrip(".")
 
 
+def to_f(c):
+    """Celsius reading -> Fahrenheit. Only used for display; the data stays in C."""
+    return c * 9 / 5 + 32
+
+
+def to_f_delta(c):
+    """A temperature *difference* in Celsius -> Fahrenheit (no +32)."""
+    return c * 9 / 5
+
+
+def show_value(col, v):
+    """A reading as text; temperatures also show Fahrenheit."""
+    return "%s (%s °F)" % (fmt(v), fmt(to_f(v))) if col == "temperature_2m" else fmt(v)
+
+
+def show_change(col, change):
+    sign = "+" if change > 0 else ""
+    if col == "temperature_2m":
+        return "%s%s °C (%s%s °F)" % (sign, fmt(change), sign, fmt(to_f_delta(change)))
+    u = UNITS.get(col, "")
+    return "%s%s" % (sign, fmt(change)) + (" " + u if u else "")
+
+
 def build_report(rows):
     """-> (title, markdown body). Always produces an issue, even with no moves."""
     dates = sorted({r["date"] for r in rows})
@@ -43,10 +66,9 @@ def build_report(rows):
                       "| # | Item | Value | Old | New | Change | Score |",
                       "|--:|---|---|--:|--:|--:|--:|"]
             for i, m in enumerate(mv["moves"], 1):
-                u = UNITS.get(m["column"], "")
-                lines.append("| %d | %s | %s | %s | %s | %s%s | %.2f |" % (
-                    i, m["item"], m["column"], fmt(m["old"]), fmt(m["new"]),
-                    "+" if m["change"] > 0 else "", fmt(m["change"]) + (" " + u if u else ""),
+                lines.append("| %d | %s | %s | %s | %s | %s | %.2f |" % (
+                    i, m["item"], m["column"], show_value(m["column"], m["old"]),
+                    show_value(m["column"], m["new"]), show_change(m["column"], m["change"]),
                     m["score"]))
             lines.append("")
         else:

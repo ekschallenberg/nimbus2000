@@ -24,7 +24,8 @@ const App = (() => {
 
   function fmt(v, digits = 1) {
     if (v == null || isNaN(v)) return "–";
-    return Number(v.toFixed(digits)).toLocaleString("en-US", { maximumFractionDigits: digits });
+    const n = Number(v.toFixed(digits));  // avoid "-0" for tiny negatives
+    return (n === 0 ? 0 : n).toLocaleString("en-US", { maximumFractionDigits: digits });
   }
   const withUnit = (col, v, d = 1) => (v == null ? "–" : fmt(v, d) + (UNIT[col] ? " " + UNIT[col] : ""));
   const signed = (v, d = 1) => (v > 0 ? "+" : v < 0 ? "−" : "") + fmt(Math.abs(v), d);
@@ -59,6 +60,43 @@ const App = (() => {
   // like withUnit, but temperatures show both scales
   const valueText = (col, v, d = 1) => (col === "temperature_2m" ? tempBoth(v, d) : withUnit(col, v, d));
   const changeText = (col, ch, d = 1) => (col === "temperature_2m" ? deltaBoth(ch, d) : signed(ch, d) + (UNIT[col] ? " " + UNIT[col] : ""));
+
+
+  // ------------------------------------------------------------ conditions + icons (Today cards)
+  // We do not record cloud cover or forecasts, so the "condition" is derived from
+  // the recorded values only (first rule that matches wins):
+  //   precipitation > 0  -> Rainy / Heavy rain (>= 2 mm), or Snow / Heavy snow when <= 0 °C
+  //   US AQI > 100       -> Hazy        wind >= 40 km/h -> Windy      humidity >= 90% -> Humid
+  //   temperature <= 0 °C -> Freezing   temperature >= 28 °C -> Hot   otherwise -> Fair
+  function condition(r) {
+    const t = r.temperature_2m, p = r.precipitation, w = r.wind_speed_10m, h = r.relative_humidity_2m, a = r.us_aqi;
+    if (p != null && p > 0) {
+      if (t != null && t <= 0) return p >= 2 ? { key: "snow", label: "Heavy snow" } : { key: "snow", label: "Snow" };
+      return p >= 2 ? { key: "heavyrain", label: "Heavy rain" } : { key: "rain", label: "Rainy" };
+    }
+    if (a != null && a > 100) return { key: "hazy", label: "Hazy" };
+    if (w != null && w >= 40) return { key: "windy", label: "Windy" };
+    if (h != null && h >= 90) return { key: "humid", label: "Humid" };
+    if (t == null) return { key: "nodata", label: "No weather data" };
+    if (t <= 0) return { key: "cold", label: "Freezing" };
+    if (t >= 28) return { key: "hot", label: "Hot" };
+    return { key: "fair", label: "Fair" };
+  }
+  const CLOUD = "M7 16a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17 6.5a4.5 4.5 0 0 1 .5 9.5H7z";
+  const ICON_PATHS = {
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    rain: `<path d="${CLOUD}"/><path d="M8 19l-1 3M12 19l-1 3M16 19l-1 3"/>`,
+    snow: `<path d="${CLOUD}"/><circle cx="8" cy="20" r=".8"/><circle cx="12" cy="21" r=".8"/><circle cx="16" cy="20" r=".8"/>`,
+    hazy: '<path d="M4 8h16M6 12h12M4 16h16M8 20h8"/>',
+    windy: '<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/>',
+    humid: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+    cold: '<path d="M12 2v20M4.3 7l15.4 10M19.7 7L4.3 17"/>',
+    nodata: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.5"/>',
+  };
+  const ICON_FOR = { fair: "sun", hot: "sun", rain: "rain", heavyrain: "rain", snow: "snow", hazy: "hazy", windy: "windy", humid: "humid", cold: "cold", nodata: "nodata" };
+  const icon = (key, size = 18) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[ICON_FOR[key] || "sun"]}</svg>`;
+  const WEEKDAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+  const weekday = (iso) => WEEKDAYS[new Date(iso + "T00:00:00Z").getUTCDay()];
 
   // ------------------------------------------------------------ data
   async function load() {
@@ -265,7 +303,7 @@ const App = (() => {
     setChart(el, svg, label);
   }
 
-  return { NUMERIC, LABEL, UNIT, PALETTE, MOVE_LIMIT, $, esc, num, fmt, withUnit, signed, toF, deltaF, tempBoth, deltaBoth, valueText, changeText, shortDate, parseCSV, load, dates,
+  return { NUMERIC, LABEL, UNIT, PALETTE, MOVE_LIMIT, $, esc, num, fmt, withUnit, signed, toF, deltaF, tempBoth, deltaBoth, valueText, changeText, shortDate, condition, icon, weekday, parseCSV, load, dates,
     splitLastTwo, computeMoves, aqiBand, boot, lineChart, barChart, scatterChart };
 })();
 if (typeof module !== "undefined") module.exports = App;

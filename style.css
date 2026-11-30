@@ -96,3 +96,51 @@ details.panel .inner { padding: 4px 14px 14px; }
 .what { color: var(--muted); font-size: .88rem; margin: 0 0 6px; }
 .analysis { font-size: .92rem; margin: 6px 0 8px; }
 .panel .chart { margin-top: 4px; }
+
+/* ---- Today: weather cards (layout after the "BASIC Weather Widget" design) */
+.wxgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 16px; margin: 12px 0 8px; }
+.wx { position: relative; overflow: hidden; border-radius: 14px; color: #fff; box-shadow: 0 4px 14px rgba(10, 30, 60, .25); text-shadow: 0 1px 2px rgba(0, 0, 0, .22); background: #2f5fbf; isolation: isolate; }
+.wx::before { content: ""; position: absolute; inset: 0; z-index: -1; }   /* decorative layer */
+.wx-body { padding: 14px 18px 12px; }
+.wx-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.wx-cond { display: flex; align-items: center; gap: 6px; font-size: 1rem; }
+.wx-time { text-align: right; line-height: 1.15; }
+.wx-time b { font-size: 1.4rem; font-weight: 500; display: block; font-variant-numeric: tabular-nums; }
+.wx-time span { font-size: .78rem; opacity: .92; letter-spacing: .03em; }
+.wx-temp { display: flex; align-items: baseline; gap: 14px; margin: 2px 0 0; flex-wrap: wrap; }
+.wx-c { font-size: 3.6rem; line-height: 1; font-weight: 300; letter-spacing: -.02em; }
+.wx-f { font-size: 1.5rem; font-weight: 300; opacity: .95; }
+.wx-c small, .wx-f small { font-size: .42em; font-weight: 400; margin-left: 2px; letter-spacing: 0; }
+.wx-delta { font-size: .78rem; opacity: .95; flex-basis: 100%; margin-top: 2px; }
+.wx-mid { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin-top: 6px; }
+.wx-hilo { font-size: .8rem; line-height: 1.35; opacity: .95; }
+.wx-city { font-size: 1.05rem; text-align: right; font-weight: 500; }
+.wx-stats { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0 0; }
+.wx-pill { background: rgba(255, 255, 255, .17); border-radius: 999px; padding: 2px 9px; font-size: .74rem; white-space: nowrap; }
+.wx-pill i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+.wx-strip { display: grid; grid-template-columns: repeat(4, 1fr); background: rgba(0, 0, 0, .24); }
+.wx-day { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 2px 7px; font-size: .72rem; border-left: 1px solid rgba(255, 255, 255, .14); letter-spacing: .03em; }
+.wx-day:first-child { border-left: 0; }
+.wx-day .ico { opacity: .95; }
+.wx-day b { font-weight: 500; font-size: .8rem; }
+.wx-strip-cap { font-size: .68rem; opacity: .8; padding: 3px 18px 0; text-align: right; background: rgba(0, 0, 0, .24); }
+.wx-hot { background: linear-gradient(135deg, #ee6b5c, #f19a50); }
+.wx-hot::before, .wx-fair::before { background: radial-gradient(circle at 100% -14%, #f7c548 0 15%, rgba(247, 197, 72, .38) 15.5% 30%, rgba(247, 197, 72, .16) 30.5% 46%, transparent 46.5%); }
+.wx-fair { background: linear-gradient(135deg, #1c3a86, #2e62c0); }
+.wx-rain { background: linear-gradient(135deg, #5a4b9f, #413c8a); }
+.wx-heavyrain { background: linear-gradient(135deg, #2c2a4f, #44406f); }
+.wx-rain::before, .wx-heavyrain::before { background: repeating-linear-gradient(112deg, transparent 0 16px, rgba(255, 255, 255, .09) 16px 17px); }
+.wx-snow { background: linear-gradient(135deg, #1fa8e8, #2a86dc); }
+.wx-cold { background: linear-gradient(135deg, #3ea6dd, #3b7fcc); }
+.wx-snow::before, .wx-cold::before { background:
+  radial-gradient(circle at 18% 22%, rgba(255, 255, 255, .75) 0 2px, transparent 3px), radial-gradient(circle at 42% 60%, rgba(255, 255, 255, .5) 0 3px, transparent 4px),
+  radial-gradient(circle at 62% 18%, rgba(255, 255, 255, .6) 0 2px, transparent 3px), radial-gradient(circle at 78% 52%, rgba(255, 255, 255, .55) 0 4px, transparent 5px),
+  radial-gradient(circle at 90% 20%, rgba(255, 255, 255, .7) 0 2px, transparent 3px), radial-gradient(circle at 30% 85%, rgba(255, 255, 255, .45) 0 2px, transparent 3px); }
+.wx-hazy { background: linear-gradient(135deg, #d9733a, #e5994f); }
+.wx-hazy::before { background: radial-gradient(ellipse at 70% 120%, rgba(255, 255, 255, .28) 0 40%, transparent 41%), radial-gradient(ellipse at 20% 130%, rgba(255, 255, 255, .18) 0 45%, transparent 46%); }
+.wx-windy { background: linear-gradient(135deg, #3f6f9c, #2e5b8a); }
+.wx-windy::before { background: repeating-linear-gradient(8deg, transparent 0 22px, rgba(255, 255, 255, .08) 22px 24px); }
+.wx-humid { background: linear-gradient(135deg, #25899a, #1f6a88); }
+.wx-nodata { background: linear-gradient(135deg, #6a7683, #4f5a66); }
+
+.wx-hazy .wx-pill, .wx-hot .wx-pill { background: rgba(0, 0, 0, .2); }
