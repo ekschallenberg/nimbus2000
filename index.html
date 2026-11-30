@@ -17,8 +17,13 @@
   <div id="cards" class="cards"></div>
   <h2>Sources</h2>
   <div class="tablewrap"><table id="sources"><thead><tr><th>Source</th><th>Status</th><th>Cities with data</th></tr></thead><tbody></tbody></table></div>
-  <h2>Latest values <span class="muted" id="latest-date" style="font-weight:400;font-size:.9rem"></span></h2>
-  <div class="tablewrap"><table id="latest"><thead></thead><tbody></tbody></table></div>
+  <h2>Latest values by city <span class="muted" id="latest-date" style="font-weight:400;font-size:.9rem"></span></h2>
+  <div id="cards-wx" class="wxgrid"></div>
+  <p class="muted" style="font-size:.85rem">The condition is worked out from the recorded values (we do not record cloud cover): rain or snow if there is precipitation, Hazy if US AQI is over 100, Windy at 40 km/h or more, Humid at 90% or more, Freezing at 0 °C or below, Hot at 28 °C or above, otherwise Fair. Time is the observation time in UTC. H/L is the highest and lowest temperature recorded in the last 7 days of history. The strip shows the previous four days recorded.</p>
+  <details class="panel" style="margin-top:14px">
+    <summary>All values with change since the previous run (table)</summary>
+    <div class="tablewrap" style="border:0;border-radius:0"><table id="latest"><thead></thead><tbody></tbody></table></div>
+  </details>
   <h2>Biggest moves since the previous run</h2>
   <div id="moves" class="panel" style="padding:0"></div>
   <p class="muted" style="font-size:.88rem">Move rule: |new − old| divided by the standard deviation of that column across all cities in the latest run; the 10 largest are listed.</p>
@@ -58,6 +63,51 @@ App.boot("index.html", ({ rows, status }, main) => {
     }
     return "<td>" + fmt(f ? App.toF(v) : v, col === "precipitation" ? 2 : 1) + d + "</td>";
   }).join("") + "</tr>").join("");
+
+
+  // ---- weather cards (design after the "BASIC Weather Widget" template)
+  const byItem = {};
+  rows.forEach((r) => (byItem[r.item_id] = byItem[r.item_id] || []).push(r));
+  const bandColor = (v) => (v == null ? "#9aa5b1" : v <= 50 ? "#2fd47a" : v <= 100 ? "#ffd400" : v <= 150 ? "#ff7e00" : v <= 200 ? "#ff4d4d" : v <= 300 ? "#b36bd1" : "#c2184d");
+  const deg = (v, d = 0) => (v == null ? "–" : fmt(v, d) + "°");
+  $("#cards-wx").innerHTML = latest.slice().sort((a, b) => a.item.localeCompare(b.item)).map((r) => {
+    const cond = App.condition(r), hist = byItem[r.item_id].slice().sort((a, b) => (a.date < b.date ? -1 : 1));
+    const week = hist.slice(-7).map((x) => x.temperature_2m).filter((v) => v != null);
+    const hi = week.length ? Math.max(...week) : null, lo = week.length ? Math.min(...week) : null;
+    const past = hist.filter((x) => x.date < latestDate).slice(-4);
+    while (past.length < 4) past.unshift(null);
+    const old = P.get(r.item_id), t = r.temperature_2m;
+    const ch = t != null && old && old.temperature_2m != null ? t - old.temperature_2m : null;
+    const time = r.observed_at_utc ? r.observed_at_utc.slice(11, 16) + " UTC" : "";
+    const pill = (txt) => `<span class="wx-pill">${txt}</span>`;
+    return `<article class="wx wx-${cond.key}" aria-label="${esc(r.item)}: ${esc(cond.label)}">
+      <div class="wx-body">
+        <div class="wx-top"><div class="wx-cond">${App.icon(cond.key)} ${esc(cond.label)}</div>
+          <div class="wx-time"><b>${esc(time)}</b><span>${App.weekday(r.date)} ${esc(r.date.slice(5))}</span></div></div>
+        <div class="wx-temp">
+          <span class="wx-c">${t == null ? "–" : fmt(t, 1)}<small>°C</small></span>
+          <span class="wx-f">${t == null ? "–" : fmt(App.toF(t), 1)}<small>°F</small></span>
+          ${ch == null ? "" : `<span class="wx-delta">${ch > 0 ? "▲" : ch < 0 ? "▼" : "•"} ${ch === 0 ? "no change" : signed(ch, 1) + " °C / " + signed(App.deltaF(ch), 1) + " °F"} since ${esc(prevDate.slice(5))}</span>`}
+        </div>
+        <div class="wx-mid">
+          <div class="wx-hilo" title="Highest and lowest temperature recorded in the last 7 days">7-day H ${deg(hi, 1)} / L ${deg(lo, 1)} C<br>H ${deg(hi == null ? null : App.toF(hi), 1)} / L ${deg(lo == null ? null : App.toF(lo), 1)} F</div>
+          <div class="wx-city">${esc(r.item)}</div>
+        </div>
+        <div class="wx-stats">
+          ${pill("Humidity " + (r.relative_humidity_2m == null ? "–" : fmt(r.relative_humidity_2m, 0) + "%"))}
+          ${pill("Wind " + (r.wind_speed_10m == null ? "–" : fmt(r.wind_speed_10m, 1) + " km/h"))}
+          ${pill("Rain " + (r.precipitation == null ? "–" : fmt(r.precipitation, 2) + " mm"))}
+          ${pill("Pressure " + (r.pressure_msl == null ? "–" : fmt(r.pressure_msl, 0) + " hPa"))}
+          ${pill(`<i style="background:${bandColor(r.us_aqi)}"></i>AQI ${r.us_aqi == null ? "–" : fmt(r.us_aqi, 0) + " · " + esc(App.aqiBand(r.us_aqi))}`)}
+        </div>
+      </div>
+      <div class="wx-strip">${past.map((x) => {
+        if (!x) return `<div class="wx-day"><span>–</span><b>–</b></div>`;
+        const c = App.condition(x);
+        return `<div class="wx-day" title="${esc(x.date)}: ${esc(c.label)}, ${x.temperature_2m == null ? "no weather data" : esc(App.tempBoth(x.temperature_2m))}"><span>${App.weekday(x.date)}</span>${App.icon(c.key, 16)}<b>${deg(x.temperature_2m)}</b></div>`;
+      }).join("")}</div>
+    </article>`;
+  }).join("");
 
   $("#moves").innerHTML = !prev.length ? '<p class="muted" style="padding:12px 14px;margin:0">First run: there is no previous run to compare with yet.</p>' :
     '<ol class="moves" style="list-style:decimal inside">' + (mv.moves.map((m) =>

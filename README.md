@@ -53,7 +53,7 @@ the fields listed below.
 | `data/raw/<date>/` | `weather.json.gz`, `air_quality.json.gz`, `cities.csv.gz` (city list snapshot). |
 | `data/history.csv` | One row per city per UTC date (see columns below). |
 | `data/status.json` | Latest run: `run_time`, `first_run_date`, `days_with_success`, `items`, `new_today`, `gone_today`, `sources` (`name`, `ok`, `count`). |
-| `index.html` | Today: last run, source status, counts, latest values with change, biggest moves. |
+| `index.html` | Today: last run, source status, counts, a weather card per city (condition, time, °C and °F, 7-day high/low, key readings, previous four days), a table of all values with change since the previous run, and the biggest moves. |
 | `browse.html` | Browse: filters, search, sort, starred shortlist (saved in the browser). |
 | `trends.html` | Trends: a glossary of what each measurement means, a line chart per value (with a city picker and an explanation of missing days), and five findings with analysis, all computed in the browser from the history file. |
 | `app.js`, `style.css` | Shared navigation, data loading, charts and styles. |
@@ -89,6 +89,15 @@ Only these fields are kept from each response.
 **Fahrenheit:** the site also shows temperature in °F next to every °C value (Today, Browse and Trends).
 It is converted in the browser (`°F = °C × 9/5 + 32`; a temperature *difference* is `°C × 9/5`) and is
 **not** stored: `temperature_2m` in `data/history.csv` stays the measured °C value.
+
+**Fahrenheit in the daily Issue:** `scripts/report.py` also adds °F next to every temperature in the
+Issue it opens each day, so it keeps happening automatically with new data.
+
+**Today cards:** the card's condition is worked out from the recorded values (cloud cover is not
+recorded): precipitation > 0 gives Rainy / Heavy rain (2 mm or more), or Snow / Heavy snow at 0 °C or
+below; otherwise Hazy if US AQI > 100, Windy at 40 km/h or more, Humid at 90% or more, Freezing at 0 °C
+or below, Hot at 28 °C or above, else Fair. The card's high/low is the 7-day high and low of the
+recorded temperature, and the strip shows the previous four recorded days.
 
 **Known gaps:** on 2026-11-13 and 2026-11-14 the weather request timed out on all three retries, so
 the weather columns are empty for those days (air quality was collected). The Trends page explains this.
