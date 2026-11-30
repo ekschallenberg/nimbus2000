@@ -92,8 +92,10 @@ const App = (() => {
     humid: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
     cold: '<path d="M12 2v20M4.3 7l15.4 10M19.7 7L4.3 17"/>',
     nodata: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.5"/>',
+    cloud: `<path d="${CLOUD}"/>`,
+    storm: `<path d="${CLOUD}"/><path d="M12.5 14l-2.5 4h3.5l-2 4"/>`,
   };
-  const ICON_FOR = { fair: "sun", hot: "sun", rain: "rain", heavyrain: "rain", snow: "snow", hazy: "hazy", windy: "windy", humid: "humid", cold: "cold", nodata: "nodata" };
+  const ICON_FOR = { fair: "sun", hot: "sun", rain: "rain", heavyrain: "rain", snow: "snow", hazy: "hazy", windy: "windy", humid: "humid", cold: "cold", nodata: "nodata", sun: "sun", clouds: "cloud", storm: "storm", wind: "windy" };
   const icon = (key, size = 18) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[ICON_FOR[key] || "sun"]}</svg>`;
   const WEEKDAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
   const weekday = (iso) => WEEKDAYS[new Date(iso + "T00:00:00Z").getUTCDay()];
@@ -164,23 +166,140 @@ const App = (() => {
     return "Hazardous";
   }
 
+
+  // ------------------------------------------------------------ background weather effects
+  // A fixed canvas *behind* the page content. Click a header button to start an effect,
+  // click it again to stop. The choice is remembered (localStorage) across pages.
+  const FX = (() => {
+    const api = { kind: null, set, onChange };
+    let canvas, ctx, tint, raf = 0, parts = [], w = 0, h = 0, last = 0, t = 0, bolt = null, flash = 0, nextBolt = 2;
+    const listeners = [];
+    const reduce = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    function onChange(fn) { listeners.push(fn); fn(api.kind); }
+    function ensure() {
+      if (canvas) return;
+      tint = document.createElement("div"); tint.id = "fx-tint"; tint.setAttribute("aria-hidden", "true");
+      canvas = document.createElement("canvas"); canvas.id = "fx-canvas"; canvas.setAttribute("aria-hidden", "true");
+      document.body.prepend(canvas); document.body.prepend(tint);
+      ctx = canvas.getContext("2d");
+      addEventListener("resize", () => { resize(); if (api.kind) { seed(); if (reduce()) frame(0); } });
+      resize();
+    }
+    function resize() {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      w = innerWidth; h = innerHeight; canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    function seed() {
+      const k = Math.min(1.6, Math.max(0.5, (w * h) / (1280 * 720))), kind = api.kind; parts = [];
+      const n = { rain: 170, storm: 260, snow: 150, wind: 46, clouds: 7, sun: 45 }[kind];
+      const count = kind === "clouds" ? Math.round(5 + k * 2) : Math.round(n * k);
+      for (let i = 0; i < count; i++) {
+        if (kind === "rain" || kind === "storm") { const l = rnd(10, 24) * (kind === "storm" ? 1.3 : 1); parts.push({ x: rnd(-50, w + 50), y: rnd(-h, h), l, v: rnd(650, 950) * (kind === "storm" ? 1.25 : 1) }); }
+        else if (kind === "snow") parts.push({ x: rnd(0, w), y: rnd(-h, h), r: rnd(2, 5.2), v: rnd(28, 80), ph: rnd(0, 6.28), sway: rnd(14, 40) });
+        else if (kind === "wind") parts.push({ x: rnd(-200, w), y: rnd(0, h), len: rnd(70, 190), v: rnd(420, 880), ph: rnd(0, 6.28), amp: rnd(4, 14) });
+        else if (kind === "clouds") parts.push({ x: rnd(-200, w), y: rnd(10, h * 0.7), s: rnd(0.8, 1.9), v: rnd(10, 26) });
+        else if (kind === "sun") parts.push({ x: rnd(0, w), y: rnd(0, h), r: rnd(1.2, 3.4), v: rnd(10, 26), ph: rnd(0, 6.28) });
+      }
+    }
+    function cloud(x, y, s) {
+      ctx.beginPath();
+      [[0, 0, 34], [38, -14, 42], [82, 0, 34], [40, 8, 38]].forEach(([dx, dy, r]) => { ctx.moveTo(x + dx * s + r * s, y + dy * s); ctx.arc(x + dx * s, y + dy * s, r * s, 0, 6.2832); });
+      ctx.fill();
+    }
+    function makeBolt() {
+      const pts = [[rnd(w * 0.15, w * 0.85), 0]]; let [x, y] = pts[0];
+      while (y < h * rnd(0.45, 0.8)) { y += rnd(30, 60); x += rnd(-40, 40); pts.push([x, y]); }
+      return pts;
+    }
+    function frame(dt) {
+      t += dt; ctx.clearRect(0, 0, w, h);
+      const kind = api.kind;
+      if (kind === "rain" || kind === "storm") {
+        ctx.strokeStyle = kind === "storm" ? "rgba(150,175,230,.6)" : "rgba(110,150,215,.55)"; ctx.lineWidth = kind === "storm" ? 1.6 : 1.2; ctx.lineCap = "round"; ctx.beginPath();
+        for (const p of parts) { p.y += p.v * dt; p.x -= p.v * 0.18 * dt; if (p.y > h + 30) { p.y = -30; p.x = rnd(0, w + 120); } ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + p.l * 0.18, p.y - p.l); }
+        ctx.stroke();
+        if (kind === "storm") {
+          nextBolt -= dt; if (nextBolt <= 0) { bolt = makeBolt(); flash = 1; nextBolt = rnd(2.5, 6); }
+          if (flash > 0) {
+            ctx.fillStyle = `rgba(255,255,255,${flash * 0.28})`; ctx.fillRect(0, 0, w, h);
+            if (bolt) { ctx.strokeStyle = `rgba(255,250,200,${Math.min(1, flash * 1.4)})`; ctx.lineWidth = 2.6; ctx.shadowColor = "rgba(255,240,150,.9)"; ctx.shadowBlur = 14; ctx.beginPath(); bolt.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); ctx.shadowBlur = 0; }
+            flash -= dt * 2.4; if (flash <= 0) bolt = null;
+          }
+        }
+      } else if (kind === "snow") {
+        ctx.fillStyle = "rgba(255,255,255,.95)"; ctx.strokeStyle = "rgba(110,160,215,.55)"; ctx.lineWidth = 0.8;
+        for (const p of parts) { p.y += p.v * dt; p.x += Math.sin(t * 0.9 + p.ph) * p.sway * dt; if (p.y > h + 10) { p.y = -10; p.x = rnd(0, w); } ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.2832); ctx.fill(); ctx.stroke(); }
+      } else if (kind === "wind") {
+        ctx.strokeStyle = "rgba(95,140,175,.45)"; ctx.lineWidth = 1.6; ctx.lineCap = "round";
+        for (const p of parts) { p.x += p.v * dt; if (p.x - p.len > w) { p.x = -20; p.y = rnd(0, h); } const wob = Math.sin(t * 2 + p.ph) * p.amp; ctx.beginPath(); ctx.moveTo(p.x - p.len, p.y); ctx.quadraticCurveTo(p.x - p.len / 2, p.y + wob, p.x, p.y); ctx.stroke(); }
+      } else if (kind === "clouds") {
+        ctx.fillStyle = "rgba(140,160,195,.34)";
+        for (const p of parts) { p.x += p.v * dt; if (p.x > w + 60) { p.x = -260 * p.s; p.y = rnd(10, h * 0.7); } cloud(p.x, p.y, p.s); }
+      } else if (kind === "sun") {
+        const cx = Math.max(70, w * 0.1), cy = 90, pulse = 1 + Math.sin(t * 1.4) * 0.05;
+        const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, 230 * pulse); g.addColorStop(0, "rgba(255,215,90,.8)"); g.addColorStop(0.35, "rgba(255,200,80,.28)"); g.addColorStop(1, "rgba(255,200,80,0)");
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, 230 * pulse, 0, 6.2832); ctx.fill();
+        ctx.strokeStyle = "rgba(255,196,60,.5)"; ctx.lineWidth = 3; ctx.lineCap = "round";
+        for (let i = 0; i < 14; i++) { const a = t * 0.25 + (i * 6.2832) / 14, r0 = 62, r1 = 92 + (i % 2) * 18; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); ctx.stroke(); }
+        ctx.fillStyle = "#ffcf3f"; ctx.beginPath(); ctx.arc(cx, cy, 48, 0, 6.2832); ctx.fill();
+        ctx.fillStyle = "rgba(255,205,70,.55)";
+        for (const p of parts) { p.y -= p.v * dt; p.x += Math.sin(t + p.ph) * 8 * dt; if (p.y < -10) { p.y = h + 10; p.x = rnd(0, w); } ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.2832); ctx.fill(); }
+      }
+    }
+    function loop(ts) {
+      const dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts; frame(dt); raf = requestAnimationFrame(loop);
+    }
+    function set(kind, silent) {
+      ensure(); cancelAnimationFrame(raf); raf = 0; api.kind = kind || null; bolt = null; flash = 0; nextBolt = 2; ctx.clearRect(0, 0, w, h);
+      if (api.kind) tint.dataset.kind = api.kind; else delete tint.dataset.kind;
+      if (api.kind) { seed(); if (reduce()) frame(0); else { last = performance.now(); raf = requestAnimationFrame(loop); } }
+      if (!silent) { try { api.kind ? localStorage.setItem("nimbus-fx", api.kind) : localStorage.removeItem("nimbus-fx"); } catch (e) {} }
+      listeners.forEach((fn) => fn(api.kind));
+    }
+    document.addEventListener("visibilitychange", () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else if (api.kind && !reduce() && !raf) { last = performance.now(); raf = requestAnimationFrame(loop); } });
+    return api;
+  })();
+
   // ------------------------------------------------------------ page chrome
+  const FX_BUTTONS = [["sun", "Sunshine"], ["clouds", "Clouds"], ["rain", "Rain"], ["storm", "Thunderstorm"], ["snow", "Snow"], ["wind", "Wind"]];
+
   function nav(active) {
     const links = [["index.html", "Today"], ["browse.html", "Browse"], ["trends.html", "Trends"]];
     const el = document.createElement("nav");
     el.className = "top";
     el.innerHTML = `<div class="wrap"><a class="brand" href="index.html">☁ Nimbus 2000</a>` +
       links.map(([h, t]) => `<a class="link" href="${h}"${h === active ? ' aria-current="page"' : ""}>${t}</a>`).join("") +
-      `<span class="spacer"></span><span class="net" id="net"></span></div>`;
+      `<span class="fx" role="group" aria-label="Background weather effects">` +
+      FX_BUTTONS.map(([k, t]) => `<button type="button" class="fxbtn" data-fx="${k}" aria-pressed="false" title="${t} (click again to turn off)" aria-label="${t} background effect">${icon(k, 20)}</button>`).join("") +
+      `</span><span class="spacer"></span><span class="hdr-temp" id="hdr-temp"></span><span class="net" id="net"></span></div>`;
     document.body.prepend(el);
     const net = () => { $("#net").textContent = navigator.onLine ? "" : "Offline: showing last data"; };
     addEventListener("online", net); addEventListener("offline", net); net();
+    el.querySelector(".fx").addEventListener("click", (e) => {
+      const b = e.target.closest(".fxbtn"); if (!b) return;
+      FX.set(FX.kind === b.dataset.fx ? null : b.dataset.fx);
+    });
+    FX.onChange((k) => el.querySelectorAll(".fxbtn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.fx === k))));
+    let saved = null; try { saved = localStorage.getItem("nimbus-fx"); } catch (e) {}
+    if (saved && FX_BUTTONS.some(([k]) => k === saved)) FX.set(saved, true);
+  }
+
+  // Fayetteville, AR on the day of the latest run, shown at the right of the header
+  function headerTemp(rows) {
+    const el = $("#hdr-temp"); if (!el || !rows.length) return;
+    const latest = dates(rows).slice(-1)[0];
+    const r = rows.find((x) => x.date === latest && x.item_id === "fayetteville-ar");
+    if (!r) return;
+    el.innerHTML = `<b>${esc(r.item)}</b> ${r.temperature_2m == null ? "no weather data" : esc(tempBoth(r.temperature_2m, 1))}<small>latest run: ${esc(shortDate(latest))}</small>`;
+    el.title = "Temperature recorded for " + r.item + " on " + latest;
   }
 
   function footer() {
     const f = document.createElement("footer");
     f.innerHTML = `Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0).`;
-    $(".wrap").appendChild(f);
+    $("main").parentElement.appendChild(f);  // the page's own .wrap, not the header's
   }
 
   function registerSW() {
@@ -192,6 +311,7 @@ const App = (() => {
     const main = $("main");
     try {
       const data = await load();
+      headerTemp(data.rows);
       if (!data.rows.length) { main.insertAdjacentHTML("beforeend", `<p class="muted">No data yet. Run the daily workflow first.</p>`); }
       else render(data, main);
     } catch (e) {
@@ -303,7 +423,7 @@ const App = (() => {
     setChart(el, svg, label);
   }
 
-  return { NUMERIC, LABEL, UNIT, PALETTE, MOVE_LIMIT, $, esc, num, fmt, withUnit, signed, toF, deltaF, tempBoth, deltaBoth, valueText, changeText, shortDate, condition, icon, weekday, parseCSV, load, dates,
+  return { NUMERIC, LABEL, UNIT, PALETTE, MOVE_LIMIT, $, esc, num, fmt, withUnit, signed, toF, deltaF, tempBoth, deltaBoth, valueText, changeText, shortDate, condition, icon, weekday, FX, parseCSV, load, dates,
     splitLastTwo, computeMoves, aqiBand, boot, lineChart, barChart, scatterChart };
 })();
 if (typeof module !== "undefined") module.exports = App;

@@ -83,6 +83,7 @@ App.boot("index.html", ({ rows, status }, main) => {
     return `<article class="wx wx-${cond.key}" aria-label="${esc(r.item)}: ${esc(cond.label)}">
       <div class="wx-body">
         <div class="wx-top"><div class="wx-cond">${App.icon(cond.key)} ${esc(cond.label)}</div>
+          <div class="wx-name">${esc(r.item)}</div>
           <div class="wx-time"><b>${esc(time)}</b><span>${App.weekday(r.date)} ${esc(r.date.slice(5))}</span></div></div>
         <div class="wx-temp">
           <span class="wx-c">${t == null ? "–" : fmt(t, 1)}<small>°C</small></span>
@@ -91,7 +92,6 @@ App.boot("index.html", ({ rows, status }, main) => {
         </div>
         <div class="wx-mid">
           <div class="wx-hilo" title="Highest and lowest temperature recorded in the last 7 days">7-day H ${deg(hi, 1)} / L ${deg(lo, 1)} C<br>H ${deg(hi == null ? null : App.toF(hi), 1)} / L ${deg(lo == null ? null : App.toF(lo), 1)} F</div>
-          <div class="wx-city">${esc(r.item)}</div>
         </div>
         <div class="wx-stats">
           ${pill("Humidity " + (r.relative_humidity_2m == null ? "–" : fmt(r.relative_humidity_2m, 0) + "%"))}

@@ -56,7 +56,7 @@ the fields listed below.
 | `index.html` | Today: last run, source status, counts, a weather card per city (condition, time, °C and °F, 7-day high/low, key readings, previous four days), a table of all values with change since the previous run, and the biggest moves. |
 | `browse.html` | Browse: filters, search, sort, starred shortlist (saved in the browser). |
 | `trends.html` | Trends: a glossary of what each measurement means, a line chart per value (with a city picker and an explanation of missing days), and five findings with analysis, all computed in the browser from the history file. |
-| `app.js`, `style.css` | Shared navigation, data loading, charts and styles. |
+| `app.js`, `style.css` | Shared navigation bar (with the background-effect buttons and the Fayetteville temperature), data loading, charts, weather-effect animations and styles. |
 | `manifest.webmanifest`, `sw.js`, `icon-*.png` | Installable app: manifest, service worker (network first, cached fallback), icons. |
 | `tests/` | pytest suite. |
 | `.github/workflows/daily.yml` | Daily pipeline. |
@@ -98,6 +98,12 @@ recorded): precipitation > 0 gives Rainy / Heavy rain (2 mm or more), or Snow / 
 below; otherwise Hazy if US AQI > 100, Windy at 40 km/h or more, Humid at 90% or more, Freezing at 0 °C
 or below, Hot at 28 °C or above, else Fair. The card's high/low is the 7-day high and low of the
 recorded temperature, and the strip shows the previous four recorded days.
+
+**Header and background effects:** every page's header shows Fayetteville, AR's recorded temperature
+(°C and °F) for the day of the latest run. The sun, cloud, rain, thunderstorm, snow and wind buttons
+start an animation behind the page content; click the active button again to stop it. The choice is
+remembered in the browser (localStorage) and carried between pages, and with "reduce motion" turned on
+in the operating system the effect is drawn as a still picture instead of animating.
 
 **Known gaps:** on 2026-11-13 and 2026-11-14 the weather request timed out on all three retries, so
 the weather columns are empty for those days (air quality was collected). The Trends page explains this.
