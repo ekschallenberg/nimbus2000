@@ -17,8 +17,8 @@
   <div class="controls">
     <label>Search city<input type="search" id="q" placeholder="e.g. paris"></label>
     <label>Air quality band<select id="band"><option value="">All</option></select></label>
-    <label>Temperature min (°C)<input type="number" id="tmin" step="any"></label>
-    <label>Temperature max (°C)<input type="number" id="tmax" step="any"></label>
+    <label>Temperature min (°C)<input type="number" id="tmin" step="any"><small id="tminF" class="muted"></small></label>
+    <label>Temperature max (°C)<input type="number" id="tmax" step="any"><small id="tmaxF" class="muted"></small></label>
     <label>Precipitation<select id="wet"><option value="">Any</option><option value="wet">Raining now</option><option value="dry">Dry</option></select></label>
     <label class="inline"><input type="checkbox" id="short"> Shortlist only</label>
     <button id="reset">Reset</button>
@@ -31,6 +31,10 @@
 App.boot("browse.html", ({ rows }) => {
   const { esc, fmt, LABEL, UNIT, NUMERIC, $ } = App;
   const { latest, latestDate } = App.splitLastTwo(rows);
+  // °F is derived from the recorded °C (F = C x 9/5 + 32); not stored in history.csv
+  latest.forEach((r) => { r.temperature_f = App.toF(r.temperature_2m); });
+  const COLS = NUMERIC.flatMap((c) => (c === "temperature_2m" ? [c, "temperature_f"] : [c]));
+  const heading = (c) => (c === "temperature_f" ? "Temperature (°F)" : `${LABEL[c]}${UNIT[c] ? " (" + UNIT[c] + ")" : ""}`);
   const KEY = "nimbus-shortlist";
   let stars = new Set();
   try { stars = new Set(JSON.parse(localStorage.getItem(KEY) || "[]")); } catch (e) {}
@@ -41,11 +45,13 @@ App.boot("browse.html", ({ rows }) => {
   $("#band").innerHTML += bands.map((b) => `<option>${b}</option>`).join("");
 
   $("#t thead").innerHTML = '<tr><th class="l">★</th><th class="l sortable" data-c="item">City <span class="arr"></span></th><th class="l">Air quality</th>' +
-    NUMERIC.map((c) => `<th class="sortable" data-c="${c}">${LABEL[c]}${UNIT[c] ? " (" + UNIT[c] + ")" : ""} <span class="arr"></span></th>`).join("") + "</tr>";
+    COLS.map((c) => `<th class="sortable" data-c="${c}">${heading(c)} <span class="arr"></span></th>`).join("") + "</tr>";
 
   function view() {
     const q = $("#q").value.trim().toLowerCase(), band = $("#band").value, wet = $("#wet").value;
     const tmin = App.num($("#tmin").value), tmax = App.num($("#tmax").value), only = $("#short").checked;
+    $("#tminF").textContent = tmin == null ? "" : "= " + fmt(App.toF(tmin), 1) + " °F";
+    $("#tmaxF").textContent = tmax == null ? "" : "= " + fmt(App.toF(tmax), 1) + " °F";
     let list = latest.filter((r) =>
       (!q || r.item.toLowerCase().includes(q)) && (!band || App.aqiBand(r.us_aqi) === band) &&
       (tmin == null || (r.temperature_2m != null && r.temperature_2m >= tmin)) &&
@@ -60,7 +66,7 @@ App.boot("browse.html", ({ rows }) => {
     $("#count").textContent = `Showing ${list.length} of ${latest.length} cities (data for ${latestDate}).`;
     $("#t tbody").innerHTML = list.map((r) => `<tr><td class="l"><button class="star${stars.has(r.item_id) ? " on" : ""}" data-id="${esc(r.item_id)}" aria-pressed="${stars.has(r.item_id)}" aria-label="Shortlist ${esc(r.item)}">${stars.has(r.item_id) ? "★" : "☆"}</button></td>` +
       `<td class="l">${esc(r.item)}</td><td class="l">${esc(App.aqiBand(r.us_aqi))}</td>` +
-      NUMERIC.map((c) => "<td>" + fmt(r[c], c === "precipitation" ? 2 : 1) + "</td>").join("") + "</tr>").join("");
+      COLS.map((c) => "<td>" + fmt(r[c], c === "precipitation" ? 2 : 1) + "</td>").join("") + "</tr>").join("");
     document.querySelectorAll("#t th.sortable").forEach((th) => { th.querySelector(".arr").textContent = th.dataset.c === sortCol ? (dir > 0 ? "▲" : "▼") : ""; });
   }
 

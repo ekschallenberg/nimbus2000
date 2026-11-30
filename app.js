@@ -48,6 +48,18 @@ const App = (() => {
     return rows.map((r) => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ""])));
   }
 
+
+  // ------------------------------------------------------------ Fahrenheit
+  // history.csv only stores the measured Celsius value; Fahrenheit is derived
+  // here:  F = C * 9/5 + 32  (a temperature *difference* is just C * 9/5).
+  const toF = (c) => (c == null ? null : (c * 9) / 5 + 32);
+  const deltaF = (c) => (c == null ? null : (c * 9) / 5);
+  const tempBoth = (c, d = 1) => (c == null ? "–" : `${fmt(c, d)} °C / ${fmt(toF(c), d)} °F`);
+  const deltaBoth = (c, d = 1) => (c == null ? "–" : `${signed(c, d)} °C / ${signed(deltaF(c), d)} °F`);
+  // like withUnit, but temperatures show both scales
+  const valueText = (col, v, d = 1) => (col === "temperature_2m" ? tempBoth(v, d) : withUnit(col, v, d));
+  const changeText = (col, ch, d = 1) => (col === "temperature_2m" ? deltaBoth(ch, d) : signed(ch, d) + (UNIT[col] ? " " + UNIT[col] : ""));
+
   // ------------------------------------------------------------ data
   async function load() {
     let offline = false;
@@ -151,7 +163,7 @@ const App = (() => {
   }
 
   // ------------------------------------------------------------ charts (SVG)
-  const W = 640, H = 300, M = { l: 52, r: 14, t: 12, b: 34 };
+  const W = 640, H = 300, M = { l: 52, r: 14, t: 24, b: 34 };
 
   function niceTicks(lo, hi, n = 5) {
     if (!isFinite(lo) || !isFinite(hi)) return [0, 1];
@@ -171,42 +183,66 @@ const App = (() => {
     el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${svg}</svg>`;
   }
 
-  /* series: [{name, color, points:[{x: index, y: number|null}]}], labels: x labels */
-  function lineChart(el, { labels, series, unit = "", label = "Line chart" }) {
-    const iw = W - M.l - M.r, ih = H - M.t - M.b;
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const dayNumber = (iso) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(iso); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5 : null; };
+  const isoFromDay = (n) => new Date(n * 864e5).toISOString().slice(0, 10);
+  const shortDate = (iso) => { const m = /^\d{4}-(\d\d)-(\d\d)$/.exec(iso); return m ? MONTHS[+m[1] - 1] + " " + +m[2] : iso; };
+
+  /* series: [{name, color, points:[{x: index into labels, y: number|null}]}].
+     labels are ISO dates; points are placed by real date, so missing days
+     leave a gap instead of being squeezed together.
+     altAxis: {unit, f} draws a second axis on the right (e.g. °C -> °F). */
+  function lineChart(el, { labels, series, unit = "", label = "Line chart", altAxis = null }) {
+    const R = altAxis ? 46 : M.r, iw = W - M.l - R, ih = H - M.t - M.b;
     const ys = series.flatMap((s) => s.points.map((p) => p.y).filter((v) => v != null));
     if (!ys.length) { el.innerHTML = `<p class="muted">No data to show.</p>`; return; }
     const ticks = niceTicks(Math.min(...ys), Math.max(...ys));
     const lo = ticks[0], hi = ticks[ticks.length - 1];
-    const x = (i) => M.l + (labels.length < 2 ? iw / 2 : (i / (labels.length - 1)) * iw);
+    const nums = labels.map(dayNumber), byDate = nums.every((n) => n != null);
+    const d0 = byDate ? Math.min(...nums) : 0, d1 = byDate ? Math.max(...nums) : 0;
+    const x = (i) => M.l + (labels.length < 2 || (byDate && d1 === d0) ? iw / 2
+      : byDate ? ((nums[i] - d0) / (d1 - d0)) * iw : (i / (labels.length - 1)) * iw);
     const y = (v) => M.t + ih - ((v - lo) / (hi - lo || 1)) * ih;
     let svg = axes(ticks, y, iw) + `<line class="axis" x1="${M.l}" x2="${M.l + iw}" y1="${M.t + ih}" y2="${M.t + ih}"/>`;
-    const step = Math.max(1, Math.ceil(labels.length / 7));
-    labels.forEach((l, i) => { if (i % step === 0 || i === labels.length - 1) svg += `<text x="${x(i)}" y="${H - 12}" text-anchor="middle">${esc(l.slice(5))}</text>`; });
+    if (altAxis) svg += ticks.map((t) => `<text x="${M.l + iw + 6}" y="${y(t) + 4}" text-anchor="start">${esc(fmt(altAxis.f(t), 0))}</text>`).join("") +
+      `<text x="${M.l + iw + 6}" y="${M.t - 12}" style="font-size:10px">${esc(altAxis.unit)}</text>`;
+    // x tick labels: evenly spaced whole days, always ending on the last date
+    if (byDate) {
+      const span = d1 - d0, step = [1, 2, 3, 5, 7, 14, 30, 60, 90].find((st) => span / st <= 7) || 90, at = [];
+      for (let d = d0; d <= d1; d += step) at.push(d);
+      if (d1 - at[at.length - 1] >= step * 0.6) at.push(d1);
+      
+      const pos = (d) => (d1 === d0 ? M.l + iw / 2 : M.l + ((d - d0) / (d1 - d0)) * iw);
+      at.forEach((d) => { svg += `<line class="axis" x1="${pos(d)}" x2="${pos(d)}" y1="${M.t + ih}" y2="${M.t + ih + 4}"/><text x="${pos(d)}" y="${H - 12}" text-anchor="middle">${esc(shortDate(isoFromDay(d)))}</text>`; });
+    } else {
+      const step = Math.max(1, Math.ceil(labels.length / 7));
+      labels.forEach((l, i) => { if (i % step === 0 || i === labels.length - 1) svg += `<text x="${x(i)}" y="${H - 12}" text-anchor="middle">${esc(l)}</text>`; });
+    }
     for (const s of series) {
       const seg = []; let cur = [];
       s.points.forEach((p) => { if (p.y == null) { if (cur.length) seg.push(cur); cur = []; } else cur.push(p); });
       if (cur.length) seg.push(cur);
       for (const g of seg) if (g.length > 1) svg += `<polyline fill="none" stroke="${s.color}" stroke-width="2" points="${g.map((p) => x(p.x) + "," + y(p.y)).join(" ")}"/>`;
-      for (const p of s.points) if (p.y != null) svg += `<circle cx="${x(p.x)}" cy="${y(p.y)}" r="3.2" fill="${s.color}"><title>${esc(s.name)}, ${esc(labels[p.x])}: ${esc(fmt(p.y, 2))} ${esc(unit)}</title></circle>`;
+      for (const p of s.points) if (p.y != null) svg += `<circle cx="${x(p.x)}" cy="${y(p.y)}" r="3.2" fill="${s.color}"><title>${esc(s.name)}, ${esc(labels[p.x])}: ${esc(fmt(p.y, 2))} ${esc(unit)}${altAxis ? " (" + esc(fmt(altAxis.f(p.y), 1)) + " " + esc(altAxis.unit) + ")" : ""}</title></circle>`;
     }
-    if (unit) svg += `<text x="${M.l}" y="${M.t + 2}" dy="-2" text-anchor="start" style="font-size:10px">${esc(unit)}</text>`;
+    if (unit) svg += `<text x="${M.l - 6}" y="${M.t - 12}" text-anchor="end" style="font-size:10px">${esc(unit)}</text>`;
     setChart(el, svg, label);
   }
 
   /* bars: [{label, value, color?}] ; horizontal bars so long names fit */
-  function barChart(el, { bars, unit = "", label = "Bar chart", digits = 1 }) {
+  function barChart(el, { bars, unit = "", label = "Bar chart", digits = 1, format = null, right = 70 }) {
     const items = bars.filter((b) => b.value != null);
     if (!items.length) { el.innerHTML = `<p class="muted">No data to show.</p>`; return; }
-    const rowH = 24, h = items.length * rowH + 30, left = 120, right = 70, iw = W - left - right;
+    const rowH = 24, h = items.length * rowH + 30, left = 120, iw = W - left - right;
+    const show = (v) => (format ? format(v) : fmt(v, digits));
     const vals = items.map((b) => b.value), lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
     const x = (v) => left + ((v - lo) / (hi - lo || 1)) * iw, zero = x(0);
     let svg = `<line class="axis" x1="${zero}" x2="${zero}" y1="4" y2="${h - 22}"/>`;
     items.forEach((b, i) => {
       const yy = 6 + i * rowH, x0 = Math.min(zero, x(b.value)), w = Math.max(1.5, Math.abs(x(b.value) - zero));
       svg += `<text x="${left - 8}" y="${yy + 13}" text-anchor="end">${esc(b.label)}</text>` +
-        `<rect x="${x0}" y="${yy}" width="${w}" height="${rowH - 7}" rx="3" fill="${b.color || PALETTE[0]}"><title>${esc(b.label)}: ${esc(fmt(b.value, digits))} ${esc(unit)}</title></rect>` +
-        `<text class="bar-label" x="${b.value >= 0 ? x0 + w + 5 : zero + 5}" y="${yy + 13}" text-anchor="start">${esc(fmt(b.value, digits))}</text>`;
+        `<rect x="${x0}" y="${yy}" width="${w}" height="${rowH - 7}" rx="3" fill="${b.color || PALETTE[0]}"><title>${esc(b.label)}: ${esc(show(b.value))} ${format ? "" : esc(unit)}</title></rect>` +
+        `<text class="bar-label" x="${b.value >= 0 ? x0 + w + 5 : zero + 5}" y="${yy + 13}" text-anchor="start">${esc(show(b.value))}</text>`;
     });
     if (unit) svg += `<text x="${left}" y="${h - 6}">${esc(unit)}</text>`;
     el.innerHTML = `<svg viewBox="0 0 ${W} ${h}" role="img" aria-label="${esc(label)}">${svg}</svg>`;
@@ -229,7 +265,7 @@ const App = (() => {
     setChart(el, svg, label);
   }
 
-  return { NUMERIC, LABEL, UNIT, PALETTE, MOVE_LIMIT, $, esc, num, fmt, withUnit, signed, parseCSV, load, dates,
+  return { NUMERIC, LABEL, UNIT, PALETTE, MOVE_LIMIT, $, esc, num, fmt, withUnit, signed, toF, deltaF, tempBoth, deltaBoth, valueText, changeText, shortDate, parseCSV, load, dates,
     splitLastTwo, computeMoves, aqiBand, boot, lineChart, barChart, scatterChart };
 })();
 if (typeof module !== "undefined") module.exports = App;
