@@ -15,9 +15,20 @@
   <h1>Trends</h1>
   <p class="sub" id="intro"></p>
 
+  <details class="panel" open id="glossary">
+    <summary>What do these measurements mean?</summary>
+    <div class="inner">
+      <p class="how">Each city has nine recorded values. Here is what they are, and why they matter. Every value is a single snapshot taken when the daily job runs (see <code>observed_at_utc</code> in the data), which is a different time of day in each city, so some day-to-day change comes from time of day as well as from the weather.</p>
+      <div class="gloss" id="gloss"></div>
+      <h4 style="margin:16px 0 4px">US AQI bands</h4>
+      <table class="bands" id="bands"><thead><tr><th>US AQI</th><th>Band</th><th>What it means</th></tr></thead><tbody></tbody></table>
+    </div>
+  </details>
+
   <h2>Every value over the days</h2>
-  <p class="how">Pick which cities are drawn. This control only changes the line charts below; the findings further down always use every city in <code>data/history.csv</code>.</p>
-  <div class="controls"><button id="all">All cities</button><button id="none">No cities</button></div>
+  <p class="how">Pick which cities are drawn (at least one stays on). This control only changes the line charts below; the findings further down always use every city in <code>data/history.csv</code>. Temperature is recorded in °C; °F is converted in your browser (°F = °C × 9/5 + 32).</p>
+  <div id="gapnote"></div>
+  <div class="controls"><button id="all">All cities</button></div>
   <div class="chips" id="chips"></div>
   <div class="grid2" id="lines"></div>
 
@@ -34,51 +45,174 @@ App.boot("trends.html", ({ rows }) => {
   const color = Object.fromEntries(ids.map((id, i) => [id, PALETTE[i % PALETTE.length]]));
   const val = new Map(rows.map((r) => [r.date + "|" + r.item_id, r]));
   const get = (d, id, c) => { const r = val.get(d + "|" + id); return r ? r[c] : null; };
+  const dd = (c) => (c === "precipitation" ? 2 : 1);
+  const list = (arr, max = 4) => (arr.length <= max ? arr : arr.slice(0, max).concat("and " + (arr.length - max) + " more")).join(", ");
+  const median = (a) => { const v = a.slice().sort((x, y) => x - y); return v[Math.floor((v.length - 1) / 2)]; };
+  const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  const tb = (c, d = 1) => App.tempBoth(c, d);          // "12.5 °C (54.5 °F)"
+  const tbd = (c, d = 1) => App.deltaBoth(c, d);        // "+1.5 °C (+2.7 °F)"
+  const tabs = (c, d = 1) => `${fmt(c, d)} °C / ${fmt(App.deltaF(c), d)} °F`;  // unsigned difference
   $("#intro").textContent = `Computed in your browser from ${rows.length} rows: ${ids.length} cities over ${days.length} day${days.length === 1 ? "" : "s"} (${days[0]} to ${days[days.length - 1]}). The page changes as the history grows.`;
 
-  // ---- control + one line chart per numeric value
+  // ------------------------------------------------------------ glossary
+  const G = {
+    temperature_2m: { short: "Air temperature 2 m above the ground.",
+      what: "Air temperature measured 2 metres above the ground, the standard weather-station height. Recorded in °C; the °F shown alongside is converted in your browser (°F = °C × 9/5 + 32).",
+      matters: "The most familiar measure of weather. Latitude and season explain most of the differences between cities. A change of several degrees from one day to the next usually means a different air mass arrived, such as a warm or cold front." },
+    relative_humidity_2m: { short: "How full of water vapour the air is, as a % of its maximum at that temperature.",
+      what: "Relative humidity: the water vapour in the air as a percentage of the most the air could hold at its current temperature. 100% means saturated.",
+      matters: "High humidity makes warm weather feel muggy and hotter, and near 100% brings fog, dew or drizzle. Below about 30% the air feels dry. Because warm air holds more moisture, humidity usually falls as a day warms up even if the amount of water vapour stays the same." },
+    wind_speed_10m: { short: "Average wind speed 10 m above the ground.",
+      what: "Wind speed measured 10 metres above the ground (the standard height), in kilometres per hour.",
+      matters: "Under about 20 km/h is a light to gentle breeze, 20 to 40 km/h is breezy, and above about 50 km/h is strong wind. Wind spreads or traps pollution, so calm days are often the ones with the worst air quality." },
+    precipitation: { short: "Rain, showers or snow in the most recent interval, in millimetres.",
+      what: "Precipitation (rain, showers and snow, as water) over the most recent interval reported by the weather service, in millimetres.",
+      matters: "Zero is the usual value. A reading of 0 means it was not precipitating around the snapshot, not that the whole day was dry, so these charts understate how often it rains. Rain also washes particles out of the air, which can improve air quality." },
+    pressure_msl: { short: "Air pressure adjusted to sea level, in hectopascals.",
+      what: "Atmospheric pressure converted to what it would be at sea level, so cities at different heights can be compared. Measured in hectopascals (hPa). The standard average is about 1013 hPa.",
+      matters: "Higher pressure (above about 1020 hPa) usually means settled, clear weather. Lower pressure (below about 1000 hPa) goes with cloud, wind and storms. Pressure normally changes slowly, so a drop of several hPa in a day often signals an approaching weather system, and a rise often means skies are clearing." },
+    us_aqi: { short: "US Air Quality Index: 0 is clean, higher is more polluted.",
+      what: "The US Air Quality Index, a scale from 0 to 500 that turns pollutant concentrations into a single number. It is worked out for each pollutant and the worst one sets the value. It has no unit.",
+      matters: "It tells you how risky the air is to breathe: 0 to 50 is Good, and above 100 sensitive groups (children, older adults, people with asthma or heart disease) should limit time outdoors. See the bands table below." },
+    pm2_5: { short: "Fine particles under 2.5 µm across, in µg/m³.",
+      what: "PM2.5: airborne particles smaller than 2.5 micrometres, in micrograms per cubic metre (µg/m³). Mostly from burning (traffic, industry, wood and crop fires) and smoke.",
+      matters: "These particles are small enough to reach deep into the lungs and bloodstream, so PM2.5 is the pollutant most linked to health harm. For reference, the World Health Organization recommends a 24-hour average of no more than 15 µg/m³." },
+    pm10: { short: "Particles under 10 µm across (dust, pollen, soot), in µg/m³.",
+      what: "PM10: airborne particles smaller than 10 micrometres, in µg/m³. It includes PM2.5 plus coarser dust, pollen, mould and road or construction dust.",
+      matters: "Coarser particles irritate the eyes, nose and throat. A PM10 value much higher than PM2.5 points to dust (for example desert or construction dust) rather than smoke. The WHO 24-hour guideline is 45 µg/m³." },
+    ozone: { short: "Ground-level ozone, in µg/m³.",
+      what: "Ground-level ozone, in µg/m³. It is not emitted directly: sunlight reacts with traffic and industrial pollution to form it.",
+      matters: "Ozone irritates the lungs and is worst on hot, sunny afternoons, so it swings strongly with the time of day. Because the daily snapshot falls at a different local hour in each city, ozone is the value most likely to show large day-to-day moves that are partly a time-of-day effect." },
+  };
+  $("#gloss").innerHTML = NUMERIC.map((c) => `<div class="item"><h4>${LABEL[c]} <span class="unit">${UNIT[c] ? "(" + (c === "temperature_2m" ? "°C, also shown in °F" : UNIT[c]) + ")" : "(no unit)"}</span></h4><p>${G[c].what}</p><p><strong>Why it matters:</strong> ${G[c].matters}</p></div>`).join("");
+  const BANDS = [["0–50", "Good", "#00e400", "Air quality is satisfactory; little or no risk."],
+    ["51–100", "Moderate", "#ffd400", "Acceptable, but unusually sensitive people may notice effects."],
+    ["101–150", "Unhealthy for sensitive groups", "#ff7e00", "People with lung or heart disease, children and older adults may be affected."],
+    ["151–200", "Unhealthy", "#ff0000", "Everyone may begin to feel effects; sensitive groups more seriously."],
+    ["201–300", "Very unhealthy", "#8f3f97", "Health alert: everyone may experience more serious effects."],
+    ["301–500", "Hazardous", "#7e0023", "Emergency conditions: the whole population is likely to be affected."]];
+  $("#bands tbody").innerHTML = BANDS.map(([r, b, col, t]) => `<tr><td>${r}</td><td><span class="swatch" style="background:${col}"></span>${b}</td><td>${t}</td></tr>`).join("");
+
+  // ------------------------------------------------------------ note about missing days
+  const WEATHER = ["temperature_2m", "relative_humidity_2m", "wind_speed_10m", "precipitation", "pressure_msl"];
+  const AIR = ["us_aqi", "pm2_5", "pm10", "ozone"];
+  const emptyDays = (cols) => days.filter((d) => { const r = rows.filter((x) => x.date === d); return r.length && r.every((x) => cols.every((c) => x[c] == null)); });
+  const wGap = emptyDays(WEATHER), aGap = emptyDays(AIR);
+  const fmtDays = (a) => { const x = a.map(App.shortDate); return x.length > 1 ? x.slice(0, -1).join(", ") + " and " + x[x.length - 1] : x[0]; };
+  let note = "";
+  if (wGap.length) {
+    const known = wGap.includes("2026-11-13") || wGap.includes("2026-11-14");
+    note += `<div class="note"><strong>Why is some data missing?</strong>The weather values (temperature, humidity, wind, precipitation and pressure) are missing for ${fmtDays(wGap)}. On those days the daily job could not get an answer from the weather service` +
+      (known ? ` (on Nov 13 and Nov 14 the connection timed out on all three attempts)` : "") +
+      `, so those fields were left empty rather than guessed. The air quality service answered normally, so the air quality charts have values for those days. The lines show a gap there, and day-to-day comparisons that need a missing day are skipped.</div>`;
+  }
+  if (aGap.length) note += `<div class="note"><strong>Missing air quality data</strong>The air quality values (US AQI, PM2.5, PM10, ozone) are missing for ${fmtDays(aGap)} because that service did not answer on those days.</div>`;
+  $("#gapnote").innerHTML = note;
+
+  // ------------------------------------------------------------ line charts + per-chart analysis
   const shown = new Set(ids);
   $("#chips").innerHTML = ids.map((id) => `<span class="chip" role="button" tabindex="0" aria-pressed="true" data-id="${esc(id)}"><i style="background:${color[id]}"></i>${esc(name[id])}</span>`).join("");
-  $("#lines").innerHTML = NUMERIC.map((c) => `<div class="panel"><h3>${LABEL[c]}${UNIT[c] ? " (" + UNIT[c] + ")" : ""}</h3><div class="chart" id="line-${c}"></div></div>`).join("");
+  $("#lines").innerHTML = NUMERIC.map((c) => `<div class="panel"><h3>${LABEL[c]}${c === "temperature_2m" ? " (°C, °F on the right axis)" : UNIT[c] ? " (" + UNIT[c] + ")" : ""}</h3><p class="what">${G[c].short}</p><p class="analysis" id="an-${c}"></p><div class="chart" id="line-${c}"></div></div>`).join("");
+
+  // extra, metric-specific reading of the latest day
+  const EXTRA = {
+    temperature_2m: (L) => { const cold = L.filter((x) => x.v <= 0).map((x) => name[x.id]); const hot = L.filter((x) => x.v >= 30).map((x) => name[x.id]);
+      return (cold.length ? `At or below freezing (0 °C / 32 °F): ${list(cold)}. ` : "") + (hot.length ? `At or above 30 °C (86 °F): ${list(hot)}.` : ""); },
+    relative_humidity_2m: (L) => { const wet = L.filter((x) => x.v >= 80).map((x) => name[x.id]); const dry = L.filter((x) => x.v < 30).map((x) => name[x.id]);
+      return (wet.length ? `Very humid (80% or more): ${list(wet)}. ` : "") + (dry.length ? `Dry (under 30%): ${list(dry)}.` : ""); },
+    wind_speed_10m: (L) => { const w = L.filter((x) => x.v >= 30).map((x) => name[x.id]); return w.length ? `Breezy or windier (30 km/h or more): ${list(w)}.` : "No city was above 30 km/h, so winds were light to moderate everywhere."; },
+    pressure_msl: (L) => { const lo = L.filter((x) => x.v < 1000).map((x) => name[x.id]), hi = L.filter((x) => x.v > 1020).map((x) => name[x.id]);
+      return (lo.length ? `Low pressure (under 1000 hPa, often unsettled weather): ${list(lo)}. ` : "") + (hi.length ? `High pressure (over 1020 hPa, often settled weather): ${list(hi)}.` : ""); },
+    us_aqi: (L) => { const bad = L.filter((x) => x.v > 100).map((x) => name[x.id] + " (" + fmt(x.v, 0) + ")"); const good = L.filter((x) => x.v <= 50).length;
+      return `${good} of ${L.length} cities were in the Good band (50 or below). ` + (bad.length ? `Above 100 (unhealthy for sensitive groups or worse): ${list(bad)}.` : "None were above 100."); },
+    pm2_5: (L) => { const o = L.filter((x) => x.v > 15).map((x) => name[x.id]); return `${o.length} of ${L.length} cities were above the WHO 24-hour guideline of 15 µg/m³` + (o.length ? ` (${list(o)}).` : "."); },
+    pm10: (L) => { const o = L.filter((x) => x.v > 45).map((x) => name[x.id]); return `${o.length} of ${L.length} cities were above the WHO 24-hour guideline of 45 µg/m³` + (o.length ? ` (${list(o)}).` : "."); },
+    ozone: (L) => { const o = L.filter((x) => x.v > 100).map((x) => name[x.id]); return `${o.length} of ${L.length} cities were above 100 µg/m³ (the WHO peak-season 8-hour guideline, used here only as a rough reference for a single snapshot)` + (o.length ? `: ${list(o)}.` : "."); },
+  };
+
+  function analysis(c) {
+    const sel = ids.filter((id) => shown.has(id)), d = dd(c), T = c === "temperature_2m";
+    const V = (v) => (T ? tb(v, d) : App.withUnit(c, v, d));
+    const D = (v) => (T ? tbd(v, d) : signed(v, d) + (UNIT[c] ? " " + UNIT[c] : ""));
+    const A = (v) => (T ? tabs(v, d) : App.withUnit(c, v, d));
+    const series = sel.map((id) => ({ id, pts: days.map((x) => ({ d: x, v: get(x, id, c) })).filter((p) => p.v != null) })).filter((s) => s.pts.length);
+    if (!series.length) return "No values were recorded for the selected cities.";
+    const all = series.flatMap((s) => s.pts.map((p) => ({ id: s.id, d: p.d, v: p.v })));
+    const out = [];
+    if (c === "precipitation") {
+      const wet = all.filter((p) => p.v > 0);
+      out.push(`${wet.length} of ${all.length} city-day readings (${fmt((100 * wet.length) / all.length, 0)}%) showed any precipitation.`);
+      if (wet.length) {
+        const m = wet.reduce((a, b) => (b.v > a.v ? b : a));
+        const counts = {}; wet.forEach((p) => { counts[p.id] = (counts[p.id] || 0) + 1; });
+        const top = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || (a < b ? -1 : 1))[0];
+        out.push(`The heaviest reading was ${fmt(m.v, 2)} mm in ${name[m.id]} on ${App.shortDate(m.d)}; ${name[top]} was wet most often (${counts[top]} day${counts[top] === 1 ? "" : "s"}).`);
+      }
+      out.push("Remember a 0 means no rain around the snapshot, not necessarily a dry day.");
+      return out.join(" ");
+    }
+    const lastDay = all.reduce((a, b) => (b.d > a ? b.d : a), "");
+    const L = series.map((s) => ({ id: s.id, v: (s.pts[s.pts.length - 1].d === lastDay ? s.pts[s.pts.length - 1].v : null) })).filter((x) => x.v != null).sort((a, b) => b.v - a.v);
+    if (L.length >= 2) out.push(`On ${App.shortDate(lastDay)}, ${name[L[0].id]} was highest (${V(L[0].v)}) and ${name[L[L.length - 1].id]} lowest (${V(L[L.length - 1].v)}), a gap of ${A(L[0].v - L[L.length - 1].v)}.`);
+    else if (L.length === 1) out.push(`On ${App.shortDate(lastDay)}, ${name[L[0].id]} was ${V(L[0].v)}.`);
+    out.push(`Averaged over every selected reading, the value was ${V(mean(all.map((p) => p.v)))}.`);
+    const vol = series.filter((s) => s.pts.length >= 3).map((s) => { const v = s.pts.map((p) => p.v); return { id: s.id, lo: Math.min(...v), hi: Math.max(...v), r: Math.max(...v) - Math.min(...v) }; }).sort((a, b) => b.r - a.r);
+    if (vol.length >= 2) out.push(`${name[vol[0].id]} varied the most (${V(vol[0].lo)} to ${V(vol[0].hi)}); ${name[vol[vol.length - 1].id]} was the steadiest (${V(vol[vol.length - 1].lo)} to ${V(vol[vol.length - 1].hi)}).`);
+    const chg = series.filter((s) => s.pts.length >= 2).map((s) => ({ id: s.id, ch: s.pts[s.pts.length - 1].v - s.pts[0].v })).sort((a, b) => b.ch - a.ch);
+    if (chg.length >= 2) {
+      const up = chg[0], dn = chg[chg.length - 1];
+      const bits = [];
+      if (up.ch > 0) bits.push(`the biggest rise is ${name[up.id]} (${D(up.ch)})`);
+      if (dn.ch < 0) bits.push(`the biggest fall is ${name[dn.id]} (${D(dn.ch)})`);
+      if (bits.length) out.push(`Comparing each city's first and latest readings, ${bits.join(" and ")}.`);
+    }
+    if (L.length && EXTRA[c]) { const e = EXTRA[c](L); if (e) out.push(e.trim()); }
+    return out.join(" ");
+  }
+
   function drawLines() {
     document.querySelectorAll(".chip").forEach((el) => { const on = shown.has(el.dataset.id); el.classList.toggle("off", !on); el.setAttribute("aria-pressed", on); });
     for (const c of NUMERIC) {
       App.lineChart($("#line-" + c), {
         labels: days, unit: UNIT[c], label: LABEL[c] + " over the days",
-        series: ids.filter((id) => shown.has(id)).map((id) => ({ name: name[id], color: color[id], points: days.map((d, i) => ({ x: i, y: get(d, id, c) })) })),
+        altAxis: c === "temperature_2m" ? { unit: "°F", f: App.toF } : null,
+        series: ids.filter((id) => shown.has(id)).map((id) => ({ name: name[id], color: color[id], points: days.map((x, i) => ({ x: i, y: get(x, id, c) })) })),
       });
+      $("#an-" + c).textContent = analysis(c);
     }
   }
-  const toggle = (el) => { const id = el.dataset.id; shown.has(id) ? shown.delete(id) : shown.add(id); drawLines(); };
+  const toggle = (el) => { const id = el.dataset.id; if (shown.has(id)) { if (shown.size === 1) return; shown.delete(id); } else shown.add(id); drawLines(); };
   $("#chips").addEventListener("click", (e) => { const el = e.target.closest(".chip"); if (el) toggle(el); });
   $("#chips").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { const el = e.target.closest(".chip"); if (el) { e.preventDefault(); toggle(el); } } });
   $("#all").onclick = () => { ids.forEach((i) => shown.add(i)); drawLines(); };
-  $("#none").onclick = () => { shown.clear(); drawLines(); };
   drawLines();
 
-  // ---- findings: each = heading (the finding), paragraph (numbers + how computed), chart
+  // ------------------------------------------------------------ findings: heading, numbers + method, analysis, chart
   const F = $("#findings");
-  const section = (heading, text, how) => {
+  const section = (heading, text, how, more) => {
     const s = document.createElement("section"); s.className = "finding";
-    s.innerHTML = `<h2>${heading}</h2><p>${text}</p><p class="how"><strong>How it is computed:</strong> ${how}</p><div class="panel"><div class="chart"></div></div>`;
+    s.innerHTML = `<h2>${heading}</h2><p>${text}</p>${more ? `<p><strong>What it tells us:</strong> ${more}</p>` : ""}<p class="how"><strong>How it is computed:</strong> ${how}</p><div class="panel"><div class="chart"></div></div>`;
     F.appendChild(s); return s.querySelector(".chart");
   };
-  const first = days[0], last = days[days.length - 1];
+  const last = days[days.length - 1];
   const lastVal = (id, c) => { for (let i = days.length - 1; i >= 0; i--) { const v = get(days[i], id, c); if (v != null) return { v, d: days[i] }; } return null; };
-  const firstVal = (id, c) => { for (const d of days) { const v = get(d, id, c); if (v != null) return { v, d }; } return null; };
+  const firstVal = (id, c) => { for (const x of days) { const v = get(x, id, c); if (v != null) return { v, d: x }; } return null; };
+  const tempFmt = (v) => `${fmt(v, 1)} °C / ${fmt(App.toF(v), 1)} °F`;
+  const deltaFmt = (v) => `${signed(v, 1)} °C / ${signed(App.deltaF(v), 1)} °F`;
 
   // 1. biggest change in temperature since the first run
   {
     const ch = ids.map((id) => { const a = firstVal(id, "temperature_2m"), b = lastVal(id, "temperature_2m"); return a && b && a.d !== b.d ? { id, change: b.v - a.v, a, b } : null; }).filter(Boolean);
-    const how = "for each city, the latest temperature_2m minus its first recorded temperature_2m in the history file; the city with the largest absolute difference is named.";
+    const how = "for each city, the latest temperature_2m minus its first recorded temperature_2m in the history file; the city with the largest absolute difference is named. Fahrenheit changes are the Celsius change × 9/5.";
     if (!ch.length) {
       App.barChart(section("Temperature change since the first run needs more than one day", `The history only holds ${days.length} day, so there is nothing to compare yet. This section fills in after the next daily run.`, how), { bars: [] });
     } else {
       ch.sort((x, y) => Math.abs(y.change) - Math.abs(x.change));
-      const t = ch[0];
-      App.barChart(section(`${esc(name[t.id])} ${t.change >= 0 ? "warmed" : "cooled"} the most since the first run: ${signed(t.change)} °C`,
-        `${esc(name[t.id])} went from ${fmt(t.a.v)} °C on ${t.a.d} to ${fmt(t.b.v)} °C on ${t.b.d}. Across ${ch.length} cities the changes ranged from ${signed(Math.min(...ch.map((x) => x.change)))} °C to ${signed(Math.max(...ch.map((x) => x.change)))} °C.`, how),
-        { bars: ch.slice().sort((x, y) => y.change - x.change).map((x) => ({ label: name[x.id], value: x.change, color: x.change >= 0 ? "#e6550d" : "#1769aa" })), unit: "°C change", digits: 1, label: "Temperature change since the first run" });
+      const t = ch[0], warmed = ch.filter((x) => x.change > 0).length, cooled = ch.filter((x) => x.change < 0).length, least = ch[ch.length - 1];
+      App.barChart(section(`${esc(name[t.id])} ${t.change >= 0 ? "warmed" : "cooled"} the most since the first run: ${deltaFmt(t.change)}`,
+        `${esc(name[t.id])} went from ${tb(t.a.v)} on ${t.a.d} to ${tb(t.b.v)} on ${t.b.d}. Across ${ch.length} cities the changes ranged from ${deltaFmt(Math.min(...ch.map((x) => x.change)))} to ${deltaFmt(Math.max(...ch.map((x) => x.change)))}.`, how,
+        `${warmed} ${warmed === 1 ? "city" : "cities"} warmed and ${cooled} cooled. Seasons run in opposite directions in the northern and southern hemispheres, so cities on either side of the equator can drift in opposite directions over the same weeks, while cities near the equator change least. ${esc(name[least.id])} changed the least (${deltaFmt(least.change)}). Each value is one daily snapshot, so part of any difference is just that day's weather; treat this as a rough guide to the trend, not a measured climate change.`),
+        { bars: ch.slice().sort((x, y) => y.change - x.change).map((x) => ({ label: name[x.id], value: x.change, color: x.change >= 0 ? "#e6550d" : "#1769aa" })), format: deltaFmt, right: 170, unit: "°C change", label: "Temperature change since the first run" });
     }
   }
 
@@ -86,16 +220,19 @@ App.boot("trends.html", ({ rows }) => {
   {
     const per = days.slice(1).map((d, i) => {
       const diffs = ids.map((id) => { const a = get(days[i], id, "temperature_2m"), b = get(d, id, "temperature_2m"); return a != null && b != null ? Math.abs(b - a) : null; }).filter((x) => x != null);
-      return { d, avg: diffs.length ? diffs.reduce((a, b) => a + b, 0) / diffs.length : null, n: diffs.length };
-    }).filter((x) => x.avg != null);
-    const how = "for each day after the first, the absolute change in temperature_2m from the previous day for every city, averaged over the cities that have both days.";
-    if (!per.length) {
-      App.barChart(section("The biggest day-to-day swing needs at least two days", `Only ${days.length} day of history so far.`, how), { bars: [] });
+      return { d, avg: diffs.length ? mean(diffs) : null, n: diffs.length };
+    });
+    const ok = per.filter((x) => x.avg != null), skipped = per.filter((x) => x.avg == null).map((x) => App.shortDate(x.d));
+    const how = "for each day after the first, the absolute change in temperature_2m from the previous day for every city, averaged over the cities that have both days. Days where either of the two days has no temperatures (see the note above) are skipped and shown as gaps. Fahrenheit is the Celsius value × 9/5.";
+    if (!ok.length) {
+      App.barChart(section("The biggest day-to-day swing needs at least two days with temperatures", `Only ${days.length} day of history so far.`, how), { bars: [] });
     } else {
-      const top = per.reduce((a, b) => (b.avg > a.avg ? b : a));
-      App.lineChart(section(`The biggest day-to-day swing was on ${top.d}: ${fmt(top.avg, 2)} °C on average`,
-        `On ${top.d} the average city moved ${fmt(top.avg, 2)} °C from the previous day (${top.n} cities compared). The quietest day was ${per.reduce((a, b) => (b.avg < a.avg ? b : a)).d} at ${fmt(Math.min(...per.map((x) => x.avg)), 2)} °C.`, how),
-        { labels: per.map((x) => x.d), unit: "°C average change", label: "Average absolute temperature change per day",
+      const top = ok.reduce((a, b) => (b.avg > a.avg ? b : a)), low = ok.reduce((a, b) => (b.avg < a.avg ? b : a)), med = median(ok.map((x) => x.avg));
+      App.lineChart(section(`The biggest day-to-day swing was on ${top.d}: ${tabs(top.avg, 2)} on average`,
+        `On ${top.d} the average city moved ${tabs(top.avg, 2)} from the previous day (${top.n} cities compared). The quietest day was ${low.d} at ${tabs(low.avg, 2)}.`, how,
+        `The typical (median) day saw an average move of ${tabs(med, 2)}, so the biggest day was ${fmt(top.avg / (med || 1), 1)} times that. A large swing across many cities at once usually means a big weather system moved through or the season turned. Because the daily job does not run at exactly the same time each day, part of a swing can also come from the snapshot being taken at a different time of day.` +
+          (skipped.length ? ` Days left out because a temperature was missing for one of the two days compared: ${skipped.join(", ")}.` : "")),
+        { labels: days.slice(1), unit: "°C average change", label: "Average absolute temperature change per day", altAxis: { unit: "°F", f: App.deltaF },
           series: [{ name: "Average |change|", color: PALETTE[1], points: per.map((x, i) => ({ x: i, y: x.avg })) }] });
     }
   }
@@ -103,42 +240,47 @@ App.boot("trends.html", ({ rows }) => {
   // 3. how far apart the cities are on the latest day
   {
     const L = ids.map((id) => ({ id, v: get(last, id, "temperature_2m") })).filter((x) => x.v != null).sort((a, b) => b.v - a.v);
-    const how = "on the latest date in the history file, the highest and lowest temperature_2m across cities, and their difference.";
+    const how = "on the latest date in the history file, the highest and lowest temperature_2m across cities, and their difference. Fahrenheit is the Celsius value × 9/5 + 32 (a difference is × 9/5).";
     if (L.length < 2) App.barChart(section("Not enough cities with temperatures on the latest day", "At least two cities are needed.", how), { bars: [] });
     else {
-      const hot = L[0], cold = L[L.length - 1];
-      App.barChart(section(`On ${last} the cities were ${fmt(hot.v - cold.v)} °C apart`,
-        `${esc(name[hot.id])} was warmest at ${fmt(hot.v)} °C and ${esc(name[cold.id])} coldest at ${fmt(cold.v)} °C; the median city was ${fmt(L.map((x) => x.v).sort((a, b) => a - b)[Math.floor((L.length - 1) / 2)])} °C (lower median).`, how),
-        { bars: L.map((x) => ({ label: name[x.id], value: x.v, color: x.v >= 0 ? "#e6550d" : "#1769aa" })), unit: "°C", label: "Latest temperature by city" });
+      const hot = L[0], cold = L[L.length - 1], warm = L.filter((x) => x.v > 20).length, cool = L.filter((x) => x.v <= 10).length;
+      App.barChart(section(`On ${last} the cities were ${tabs(hot.v - cold.v)} apart`,
+        `${esc(name[hot.id])} was warmest at ${tb(hot.v)} and ${esc(name[cold.id])} coldest at ${tb(cold.v)}; the median city was ${tb(median(L.map((x) => x.v)))} (lower median).`, how,
+        `${warm} of ${L.length} cities were above 20 °C (68 °F) and ${cool} were at or below 10 °C (50 °F). Latitude and season set most of the ranking: tropical cities such as Singapore and Nairobi stay warm all year, while cities far from the equator swing with the seasons. The spread describes how different conditions are around the world on that day, not the weather of any one city.`),
+        { bars: L.map((x) => ({ label: name[x.id], value: x.v, color: x.v >= 0 ? "#e6550d" : "#1769aa" })), format: tempFmt, right: 160, unit: "°C", label: "Latest temperature by city" });
     }
   }
 
   // 4. cleanest / dirtiest air
   {
-    const A = ids.map((id) => { const v = days.map((d) => get(d, id, "us_aqi")).filter((x) => x != null); return v.length ? { id, mean: v.reduce((a, b) => a + b, 0) / v.length, n: v.length } : null; }).filter(Boolean).sort((a, b) => b.mean - a.mean);
+    const A = ids.map((id) => { const v = days.map((x) => get(x, id, "us_aqi")).filter((x) => x != null); return v.length ? { id, mean: mean(v), n: v.length } : null; }).filter(Boolean).sort((a, b) => b.mean - a.mean);
     const how = "for each city, the mean of its us_aqi values over all days that have one in the history file; cities are ranked by that mean.";
     if (!A.length) App.barChart(section("No air quality values yet", "The history file has no us_aqi values.", how), { bars: [] });
     else {
       const worst = A[0], best = A[A.length - 1];
+      const counts = {}; A.forEach((x) => { const b = App.aqiBand(x.mean); counts[b] = (counts[b] || 0) + 1; });
+      const peak = rows.filter((r) => r.us_aqi != null).reduce((a, b) => (b.us_aqi > a.us_aqi ? b : a));
       App.barChart(section(`${esc(name[worst.id])} has the dirtiest air: average US AQI ${fmt(worst.mean)}`,
-        `Over ${worst.n} day${worst.n === 1 ? "" : "s"}, ${esc(name[worst.id])} averaged a US AQI of ${fmt(worst.mean)} (${esc(App.aqiBand(worst.mean))}), while ${esc(name[best.id])} had the cleanest air at ${fmt(best.mean)} (${esc(App.aqiBand(best.mean))}). Lower is better; 50 or below is "Good".`, how),
+        `Over ${worst.n} day${worst.n === 1 ? "" : "s"}, ${esc(name[worst.id])} averaged a US AQI of ${fmt(worst.mean)} (${esc(App.aqiBand(worst.mean))}), while ${esc(name[best.id])} had the cleanest air at ${fmt(best.mean)} (${esc(App.aqiBand(best.mean))}). Lower is better; 50 or below is "Good".`, how,
+        `By average, ${Object.keys(counts).map((b) => counts[b] + " in " + b).join(", ")}. An average can hide bad days: the single worst reading was a US AQI of ${fmt(peak.us_aqi, 0)} in ${esc(peak.item)} on ${peak.date}. The index is set by whichever pollutant is worst on the day, usually fine particles (PM2.5) in smoky or hazy cities and ozone in sunny ones, so see the PM2.5, PM10 and ozone charts above for the cause.`),
         { bars: A.map((x) => ({ label: name[x.id], value: x.mean, color: x.mean > 100 ? "#d62728" : x.mean > 50 ? "#f0a30a" : "#2ca02c" })), unit: "average US AQI", label: "Average US AQI by city" });
     }
   }
 
   // 5. humidity vs temperature
   {
-    const pts = rows.filter((r) => r.temperature_2m != null && r.relative_humidity_2m != null).map((r) => ({ x: r.temperature_2m, y: r.relative_humidity_2m, label: r.item + " " + r.date }));
-    const how = "the Pearson correlation coefficient r between temperature_2m and relative_humidity_2m over every city-day row that has both values; each dot is one row.";
+    const pts = rows.filter((r) => r.temperature_2m != null && r.relative_humidity_2m != null).map((r) => ({ x: r.temperature_2m, y: r.relative_humidity_2m, label: r.item + " " + r.date + " (" + fmt(App.toF(r.temperature_2m), 1) + " °F)" }));
+    const how = "the Pearson correlation coefficient r between temperature_2m (°C) and relative_humidity_2m over every city-day row that has both values; each dot is one row. Using °F instead of °C would give the same r.";
     let r = null;
     if (pts.length > 2) {
-      const mx = pts.reduce((a, p) => a + p.x, 0) / pts.length, my = pts.reduce((a, p) => a + p.y, 0) / pts.length;
+      const mx = mean(pts.map((p) => p.x)), my = mean(pts.map((p) => p.y));
       const sxy = pts.reduce((a, p) => a + (p.x - mx) * (p.y - my), 0), sxx = pts.reduce((a, p) => a + (p.x - mx) ** 2, 0), syy = pts.reduce((a, p) => a + (p.y - my) ** 2, 0);
       r = sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : null;
     }
     const strength = r == null ? "" : Math.abs(r) >= 0.5 ? "strongly" : Math.abs(r) >= 0.25 ? "moderately" : "only weakly";
     App.scatterChart(section(r == null ? "Humidity and temperature: not enough data yet" : `Warmer city-days are ${strength} ${r < 0 ? "less" : "more"} humid (r = ${fmt(r, 2)})`,
-      r == null ? "At least three rows with both values are needed." : `Across ${pts.length} city-day rows the correlation between temperature and relative humidity is r = ${fmt(r, 2)}. Values near 0 mean no linear relationship; −1 or +1 mean a perfect one.`, how),
+      r == null ? "At least three rows with both values are needed." : `Across ${pts.length} city-day rows the correlation between temperature and relative humidity is r = ${fmt(r, 2)}. Values near 0 mean no linear relationship; −1 or +1 mean a perfect one.`, how,
+      r == null ? "" : `r² = ${fmt(r * r, 2)}, so about ${fmt(100 * r * r, 0)}% of the variation in humidity lines up with temperature across these rows. ${r < 0 ? "A negative link is expected within one place, because warm air can hold more water vapour so relative humidity falls as it warms." : "A positive link here would suggest the warmest readings come from humid, often tropical, cities."} Here the rows mix very different climates (dry desert air, humid tropics, cool coasts), so a weak result does not mean temperature and humidity are unrelated, and correlation never proves cause.`),
       { points: pts, xLabel: "Temperature (°C)", yLabel: "Relative humidity (%)", label: "Humidity versus temperature" });
   }
 });

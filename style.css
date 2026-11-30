@@ -60,7 +60,7 @@ button.primary { background: var(--brand); color: var(--brand-ink); border-color
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); cursor: pointer; font-size: .85rem; user-select: none; }
 .chip.off { opacity: .45; }
 .chip i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 14px; }
 .chart { width: 100%; }
 .chart svg { width: 100%; height: auto; display: block; }
 .chart .axis { stroke: var(--line); } .chart .grid { stroke: var(--line); stroke-dasharray: 3 3; }
@@ -77,3 +77,22 @@ button.primary { background: var(--brand); color: var(--brand-ink); border-color
 .err { color: var(--bad); }
 footer { color: var(--muted); font-size: .85rem; margin-top: 36px; border-top: 1px solid var(--line); padding-top: 12px; }
 @media (max-width: 560px) { h1 { font-size: 1.4rem; } nav.top .brand { width: 100%; padding-bottom: 0; } }
+
+/* ---- Trends: glossary, notes, chart analysis */
+.note { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line)); border-radius: var(--radius); padding: 10px 14px; margin: 12px 0; font-size: .93rem; }
+.note strong:first-child { display: block; margin-bottom: 2px; }
+details.panel { padding: 0; }
+details.panel > summary { cursor: pointer; padding: 12px 14px; font-weight: 600; }
+details.panel[open] > summary { border-bottom: 1px solid var(--line); }
+details.panel .inner { padding: 4px 14px 14px; }
+.gloss { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 12px; }
+.gloss .item { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; background: var(--bg); }
+.gloss h4 { margin: 0 0 4px; font-size: .98rem; }
+.gloss p { margin: 4px 0; font-size: .92rem; }
+.gloss .unit { color: var(--muted); font-weight: 400; font-size: .85rem; }
+.bands { width: 100%; margin-top: 8px; }
+.bands td, .bands th { text-align: left; padding: 5px 8px; white-space: normal; }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.what { color: var(--muted); font-size: .88rem; margin: 0 0 6px; }
+.analysis { font-size: .92rem; margin: 6px 0 8px; }
+.panel .chart { margin-top: 4px; }

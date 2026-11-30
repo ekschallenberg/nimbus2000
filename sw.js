@@ -1,6 +1,6 @@
 /* Service worker: network-first, so online pages always get fresh data and
    offline the site opens with the last data it loaded. */
-const CACHE = "nimbus-v1";
+const CACHE = "nimbus-v2";
 const SHELL = ["./", "index.html", "browse.html", "trends.html", "style.css", "app.js",
   "manifest.webmanifest", "icon-192.png", "icon-512.png",
   "data/history.csv", "data/status.json"];

@@ -43,21 +43,25 @@ App.boot("index.html", ({ rows, status }, main) => {
     `<tr><td>${esc(s.name)}</td><td><span class="badge ${s.ok ? "ok" : "fail"}">${s.ok ? "OK" : "Failed"}</span></td><td>${s.count}</td></tr>`).join("");
 
   $("#latest-date").textContent = latestDate ? "(" + latestDate + (prevDate ? ", change vs " + prevDate : ", first run: no change yet") + ")" : "";
-  $("#latest thead").innerHTML = "<tr><th>City</th>" + NUMERIC.map((c) => `<th>${LABEL[c]}${UNIT[c] ? " (" + UNIT[c] + ")" : ""}</th>`).join("") + "</tr>";
+  // °F is derived in the browser from the recorded °C (F = C x 9/5 + 32); it is not stored in history.csv
+  const COLS = NUMERIC.flatMap((c) => (c === "temperature_2m" ? [c, "temperature_f"] : [c]));
+  const heading = (c) => (c === "temperature_f" ? "Temperature (°F)" : `${LABEL[c]}${UNIT[c] ? " (" + UNIT[c] + ")" : ""}`);
+  $("#latest thead").innerHTML = "<tr><th>City</th>" + COLS.map((c) => `<th>${heading(c)}</th>`).join("") + "</tr>";
   const P = new Map(prev.map((r) => [r.item_id, r]));
-  $("#latest tbody").innerHTML = latest.map((r) => "<tr><td>" + esc(r.item) + "</td>" + NUMERIC.map((c) => {
-    const old = P.get(r.item_id) ? P.get(r.item_id)[c] : null, v = r[c];
+  $("#latest tbody").innerHTML = latest.map((r) => "<tr><td>" + esc(r.item) + "</td>" + COLS.map((c) => {
+    const f = c === "temperature_f", col = f ? "temperature_2m" : c;
+    const old = P.get(r.item_id) ? P.get(r.item_id)[col] : null, v = r[col];
     let d = "";
     if (v != null && old != null) {
-      const ch = v - old;
+      const ch = f ? App.deltaF(v - old) : v - old;
       d = `<span class="delta ${ch > 0 ? "up" : ch < 0 ? "down" : "flat"}">${ch === 0 ? "no change" : (ch > 0 ? "▲ " : "▼ ") + signed(ch, 2)}</span>`;
     }
-    return "<td>" + fmt(v, c === "precipitation" ? 2 : 1) + d + "</td>";
+    return "<td>" + fmt(f ? App.toF(v) : v, col === "precipitation" ? 2 : 1) + d + "</td>";
   }).join("") + "</tr>").join("");
 
   $("#moves").innerHTML = !prev.length ? '<p class="muted" style="padding:12px 14px;margin:0">First run: there is no previous run to compare with yet.</p>' :
     '<ol class="moves" style="list-style:decimal inside">' + (mv.moves.map((m) =>
-      `<li><span><strong>${esc(m.item)}</strong> · ${esc(LABEL[m.column])}</span><span>${withUnit(m.column, m.old, 2)} → ${withUnit(m.column, m.new, 2)} (${signed(m.change, 2)}) · score ${fmt(m.score, 2)}</span></li>`).join("") || '<li class="muted">No comparable values.</li>') + "</ol>";
+      `<li><span><strong>${esc(m.item)}</strong> · ${esc(LABEL[m.column])}</span><span>${App.valueText(m.column, m.old, 2)} → ${App.valueText(m.column, m.new, 2)} (${App.changeText(m.column, m.change, 2)}) · score ${fmt(m.score, 2)}</span></li>`).join("") || '<li class="muted">No comparable values.</li>') + "</ol>";
 });
 </script>
 </body>

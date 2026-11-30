@@ -55,7 +55,7 @@ the fields listed below.
 | `data/status.json` | Latest run: `run_time`, `first_run_date`, `days_with_success`, `items`, `new_today`, `gone_today`, `sources` (`name`, `ok`, `count`). |
 | `index.html` | Today: last run, source status, counts, latest values with change, biggest moves. |
 | `browse.html` | Browse: filters, search, sort, starred shortlist (saved in the browser). |
-| `trends.html` | Trends: charts of every value and five findings, all computed in the browser from the history file. |
+| `trends.html` | Trends: a glossary of what each measurement means, a line chart per value (with a city picker and an explanation of missing days), and five findings with analysis, all computed in the browser from the history file. |
 | `app.js`, `style.css` | Shared navigation, data loading, charts and styles. |
 | `manifest.webmanifest`, `sw.js`, `icon-*.png` | Installable app: manifest, service worker (network first, cached fallback), icons. |
 | `tests/` | pytest suite. |
@@ -85,6 +85,13 @@ There is one row per city per date; the two sources are merged into that row.
 | `ozone` | Ozone | µg/m³ |
 
 Only these fields are kept from each response.
+
+**Fahrenheit:** the site also shows temperature in °F next to every °C value (Today, Browse and Trends).
+It is converted in the browser (`°F = °C × 9/5 + 32`; a temperature *difference* is `°C × 9/5`) and is
+**not** stored: `temperature_2m` in `data/history.csv` stays the measured °C value.
+
+**Known gaps:** on 2026-11-13 and 2026-11-14 the weather request timed out on all three retries, so
+the weather columns are empty for those days (air quality was collected). The Trends page explains this.
 
 ## Rebuild the history from the raw files
 
